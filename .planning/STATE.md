@@ -41,7 +41,8 @@ None.
 
 ### Pending Todos
 
-3 pending todos
+4 pending todos
+- **Update image links for reprinted cards in Master Sheet** (minor, docs) — 2026-09-21
 - **Group releases by Set — browse UI for set-based card grouping** (minor, ui) — 2026-09-15
 - **Add is:TAG autocomplete dropdown in search bar** (pending) — 2026-05-08
 - **Lock orders when group buy is closed — prevent merge/edit/cancel** (pending) — 2026-08-07
