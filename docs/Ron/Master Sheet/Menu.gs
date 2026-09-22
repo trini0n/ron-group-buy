@@ -29,8 +29,7 @@ function onOpen() {
     .addItem('1️⃣ Parse Card Names', 'parseAllCardNames')
     .addItem('➕ Parse Unparsed Rows Only', 'parseUnparsedRows')
     .addItem('🔗 Extract Hyperlinks', 'extractHyperlinks')
-    .addItem('🖼️ Update Reprint Images', 'updateReprintImages')
-    .addItem('👁️ Preview Reprint Changes', 'previewReprintImageChanges')
+    .addItem('🖼️ Parse & Update Reprint Images', 'parseAndUpdateReprintImages')
     .addSeparator()
 
     .addItem('2️⃣ Search Scryfall', 'startProcessing')
