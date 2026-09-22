@@ -30,6 +30,7 @@ function onOpen() {
     .addItem('➕ Parse Unparsed Rows Only', 'parseUnparsedRows')
     .addItem('🔗 Extract Hyperlinks', 'extractHyperlinks')
     .addItem('🖼️ Parse & Update Reprint Images', 'parseAndUpdateReprintImages')
+    .addItem('🔽 Update Selected Reprints', 'parseAndUpdateReprintImagesFromSelection')
     .addSeparator()
 
     .addItem('2️⃣ Search Scryfall', 'startProcessing')

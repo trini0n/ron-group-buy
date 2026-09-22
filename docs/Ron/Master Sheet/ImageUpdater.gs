@@ -65,14 +65,12 @@ const REPRINT_CONFIG = {
 // ============================================================================
 
 /**
- * Main entry point: Parse the Reprints sheet, match against Library,
+ * Main entry point: Parse ALL rows in the Reprints sheet, match against Library,
  * preview changes, and update Ron Print on confirmation.
  */
 function parseAndUpdateReprintImages() {
   const ui = SpreadsheetApp.getUi()
   const ss = SpreadsheetApp.getActiveSpreadsheet()
-
-  // 1. Ensure Reprints sheet exists
   const reprintsSheet = ensureReprintsSheet(ss)
   const lastRow = reprintsSheet.getLastRow()
 
@@ -86,7 +84,84 @@ function parseAndUpdateReprintImages() {
     return
   }
 
-  // 2. Load ValidSets for pattern matching
+  // All data rows: 2 through lastRow
+  const rowNumbers = []
+  for (let r = 2; r <= lastRow; r++) {
+    rowNumbers.push(r)
+  }
+
+  processReprintRows(ss, reprintsSheet, rowNumbers)
+}
+
+/**
+ * Entry point for selected rows: Parse and update only the currently selected
+ * row(s) in the Reprints sheet. Works with a single selected row or a
+ * highlighted block/range of rows.
+ */
+function parseAndUpdateReprintImagesFromSelection() {
+  const ui = SpreadsheetApp.getUi()
+  const ss = SpreadsheetApp.getActiveSpreadsheet()
+  const activeSheet = ss.getActiveSheet()
+
+  // Must be on the Reprints sheet
+  if (activeSheet.getName() !== REPRINT_CONFIG.SHEET_NAME) {
+    ui.alert(
+      'Wrong Sheet',
+      `Please select rows in the "${REPRINT_CONFIG.SHEET_NAME}" sheet first.`,
+      ui.ButtonSet.OK
+    )
+    return
+  }
+
+  const reprintsSheet = activeSheet
+  const selection = reprintsSheet.getActiveRange()
+
+  if (!selection) {
+    ui.alert('No Selection', 'Please select one or more rows first.', ui.ButtonSet.OK)
+    return
+  }
+
+  const startRow = selection.getRow()
+  const endRow = startRow + selection.getNumRows() - 1
+
+  // Don't include header row
+  const firstDataRow = Math.max(startRow, 2)
+
+  if (firstDataRow > endRow) {
+    ui.alert('Invalid Selection', 'Please select data rows (not the header).', ui.ButtonSet.OK)
+    return
+  }
+
+  // Build row number list from selection
+  const rowNumbers = []
+  for (let r = firstDataRow; r <= endRow; r++) {
+    rowNumbers.push(r)
+  }
+
+  // Clear previous status/match info for selected rows so they can be reprocessed
+  for (const r of rowNumbers) {
+    reprintsSheet.getRange(r, REPRINT_CONFIG.COLS.STATUS + 1).setValue('')
+    reprintsSheet.getRange(r, REPRINT_CONFIG.COLS.MATCH_INFO + 1).setValue('')
+  }
+
+  processReprintRows(ss, reprintsSheet, rowNumbers)
+}
+
+// ============================================================================
+// CORE PROCESSING
+// ============================================================================
+
+/**
+ * Shared core: Parse the given rows, match against Library, preview, and update.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss - The spreadsheet
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} reprintsSheet - The Reprints sheet
+ * @param {number[]} rowNumbers - 1-indexed row numbers to process
+ */
+function processReprintRows(ss, reprintsSheet, rowNumbers) {
+  const ui = SpreadsheetApp.getUi()
+
+  // 1. Load ValidSets for pattern matching
   const validSheet = ss.getSheetByName('ValidSets')
   if (!validSheet) {
     ui.alert(
@@ -98,17 +173,16 @@ function parseAndUpdateReprintImages() {
   }
   const { codeSet } = buildSetMappings(validSheet)
 
-  // 3. Parse each row
-  const numRows = lastRow - 1
-  const rawValues = reprintsSheet.getRange(2, 1, numRows, REPRINT_CONFIG.HEADERS.length).getValues()
-  const richTextValues = reprintsSheet.getRange(2, 1, numRows, 1).getRichTextValues()
-
+  // 2. Parse each row
   const candidates = []
   const parseErrors = []
 
-  for (let i = 0; i < numRows; i++) {
-    const cardText = (rawValues[i][REPRINT_CONFIG.COLS.CARD_NAME] || '').toString().trim()
-    const finishRaw = (rawValues[i][REPRINT_CONFIG.COLS.FINISH] || '').toString().trim().toUpperCase()
+  for (const rowNum of rowNumbers) {
+    const rawValues = reprintsSheet.getRange(rowNum, 1, 1, REPRINT_CONFIG.HEADERS.length).getValues()[0]
+    const richTextValues = reprintsSheet.getRange(rowNum, 1, 1, 1).getRichTextValues()
+
+    const cardText = (rawValues[REPRINT_CONFIG.COLS.CARD_NAME] || '').toString().trim()
+    const finishRaw = (rawValues[REPRINT_CONFIG.COLS.FINISH] || '').toString().trim().toUpperCase()
 
     // Skip empty rows
     if (!cardText) continue
@@ -116,8 +190,8 @@ function parseAndUpdateReprintImages() {
     // Validate finish
     if (!REPRINT_CONFIG.VALID_FINISHES.includes(finishRaw)) {
       parseErrors.push({
-        row: i + 2,
-        error: `Invalid Finish: "${rawValues[i][REPRINT_CONFIG.COLS.FINISH]}". Use Normal, Holo, or Foil.`
+        row: rowNum,
+        error: `Invalid Finish: "${rawValues[REPRINT_CONFIG.COLS.FINISH]}". Use Normal, Holo, or Foil.`
       })
       continue
     }
@@ -127,25 +201,25 @@ function parseAndUpdateReprintImages() {
 
     // Extract hyperlink from rich text
     let imageUrl = ''
-    if (richTextValues[i][0]) {
-      const linkUrl = richTextValues[i][0].getLinkUrl()
+    if (richTextValues[0][0]) {
+      const linkUrl = richTextValues[0][0].getLinkUrl()
       if (linkUrl) {
         imageUrl = convertHyperlinkToDirectUrl(linkUrl)
       }
     }
 
     if (!parsed.setCode) {
-      parseErrors.push({ row: i + 2, error: `Could not parse set code from: "${cardText}"` })
+      parseErrors.push({ row: rowNum, error: `Could not parse set code from: "${cardText}"` })
       continue
     }
 
     if (!imageUrl) {
-      parseErrors.push({ row: i + 2, error: `No image hyperlink found in: "${cardText}"` })
+      parseErrors.push({ row: rowNum, error: `No image hyperlink found in: "${cardText}"` })
       continue
     }
 
     candidates.push({
-      row: i + 2,
+      row: rowNum,
       cardText: cardText,
       finish: finishRaw,
       cleanName: parsed.cleanName,
@@ -171,7 +245,7 @@ function parseAndUpdateReprintImages() {
     return
   }
 
-  // 4. Match against Library sheets
+  // 3. Match against Library sheets
   const updates = []
   const notFound = []
 
@@ -255,7 +329,7 @@ function parseAndUpdateReprintImages() {
   // Write match info to Reprints sheet
   writeMatchInfo(reprintsSheet, updates, notFound)
 
-  // 5. Preview and confirm
+  // 4. Preview and confirm
   if (updates.length === 0) {
     const notFoundMsg = notFound.length > 0
       ? `\n\n${notFound.length} card(s) not found:\n` +
@@ -271,9 +345,10 @@ function parseAndUpdateReprintImages() {
     return `• ${u.matchedName} [${u.setCode} #${u.collectorNum}] ${u.matchedSerial} ${imgNote}${dupNote}`
   }).join('\n')
 
+  const rowLabel = rowNumbers.length === 1 ? `Row ${rowNumbers[0]}` : `${rowNumbers.length} row(s)`
   const confirm = ui.alert(
     'Update Reprint Images',
-    `Found ${updates.length} card(s) to update:\n\n` +
+    `Processing ${rowLabel} — found ${updates.length} card(s) to update:\n\n` +
       previewLines +
       (updates.length > 15 ? `\n... and ${updates.length - 15} more` : '') +
       (notFound.length > 0 ? `\n\n${notFound.length} card(s) not found.` : '') +
@@ -283,7 +358,7 @@ function parseAndUpdateReprintImages() {
 
   if (confirm !== ui.Button.YES) return
 
-  // 6. Apply updates
+  // 5. Apply updates
   let updatedCount = 0
   let errorCount = 0
 
