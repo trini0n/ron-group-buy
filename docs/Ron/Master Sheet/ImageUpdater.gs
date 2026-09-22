@@ -469,14 +469,28 @@ function parseReprintCardText(cardText, codeSet) {
   let collectorNum = null
   let language = 'en'
 
-  // Extract language first (before collector patterns strip the text)
-  for (const pattern of LANGUAGE_PATTERNS) {
-    const langMatch = text.match(pattern.regex)
-    if (langMatch) {
-      const rawLang = pattern.extract(langMatch)
-      language = normalizeLanguage(rawLang) || 'en'
-      text = text.replace(pattern.regex, ' ').trim()
-      break
+  // Extract bracketed language codes first (e.g., [JA], [EN], [DE])
+  // Must run before LANGUAGE_PATTERNS and COLLECTOR_PATTERNS to avoid
+  // confusing [JA] with a set code
+  const bracketedLangMatch = text.match(/\[([A-Za-z]{2,3})\]/)
+  if (bracketedLangMatch) {
+    const code = bracketedLangMatch[1].toLowerCase()
+    if (LANGUAGE_MAP[code]) {
+      language = LANGUAGE_MAP[code]
+      text = text.replace(bracketedLangMatch[0], '').trim()
+    }
+  }
+
+  // Extract language from unbracketed patterns (e.g., "German", "- French", "ja")
+  if (language === 'en') {
+    for (const pattern of LANGUAGE_PATTERNS) {
+      const langMatch = text.match(pattern.regex)
+      if (langMatch) {
+        const rawLang = pattern.extract(langMatch)
+        language = normalizeLanguage(rawLang) || 'en'
+        text = text.replace(pattern.regex, ' ').trim()
+        break
+      }
     }
   }
 
