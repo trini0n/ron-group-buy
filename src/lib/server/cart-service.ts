@@ -283,8 +283,23 @@ export class CartService {
       }
     }
 
+    // Deduplicate incoming items by card_id, summing quantities.
+    // A deck import can list the same card across multiple board types (e.g.
+    // mainboard + sideboard) which all resolve to the same card_id. Without
+    // dedup, the batch insert hits the UNIQUE(cart_id, card_id) constraint.
+    const deduped = new Map<string, { card_id: string; quantity: number }>()
+    for (const item of items) {
+      const existing = deduped.get(item.card_id)
+      if (existing) {
+        existing.quantity += item.quantity
+      } else {
+        deduped.set(item.card_id, { card_id: item.card_id, quantity: item.quantity })
+      }
+    }
+    const dedupedItems = Array.from(deduped.values())
+
     // Fetch all card data and validate — include foil_type for correct pricing
-    const cardIds = items.map((item) => item.card_id)
+    const cardIds = dedupedItems.map((item) => item.card_id)
     const { data: cards, error: cardsError } = await this.supabase
       .from('cards')
       .select('id, card_name, card_type, foil_type, is_in_stock, is_misprint')
@@ -301,7 +316,7 @@ export class CartService {
     const invalidCards: string[] = []
     const outOfStockCards: string[] = []
 
-    for (const item of items) {
+    for (const item of dedupedItems) {
       const card = cardMap.get(item.card_id)
       if (!card) {
         invalidCards.push(item.card_id)
@@ -348,7 +363,7 @@ export class CartService {
 
     const itemsToUpdate: Array<{ id: string; quantity: number }> = []
 
-    for (const item of items) {
+    for (const item of dedupedItems) {
       const card = cardMap.get(item.card_id)!
       const price = getCardPrice(this.effectiveFinish(card), this._prices)
       const existing = existingMap.get(item.card_id)
