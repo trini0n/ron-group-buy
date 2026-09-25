@@ -217,7 +217,10 @@ async function searchSingleCard(supabase: SupabaseClient, card: DeckCard): Promi
 }
 
 async function parallelSearchCards(supabase: SupabaseClient, cards: DeckCard[]): Promise<SearchResult[]> {
-  // Deduplicate by card name to reduce queries
+  // Deduplicate by card name to reduce DB queries.
+  // Cards with the same name but different set/collector (e.g. 3 Sol Rings
+  // from SLD #2783, SLD #2560, CMM #703) share one DB query but each gets
+  // its own exact-match resolution below.
   const uniqueCards = new Map<string, DeckCard>()
   const cardIndexMap = new Map<string, number[]>()
 
@@ -242,7 +245,10 @@ async function parallelSearchCards(supabase: SupabaseClient, cards: DeckCard[]):
   const uniqueCardsArray = Array.from(uniqueCards.values())
   const uniqueResults = await Promise.all(uniqueCardsArray.map((card) => searchSingleCard(supabase, card)))
 
-  // Map results back to original card order
+  // Map results back to original card order.
+  // When multiple originals share the same name (e.g. 3 Sol Rings), each
+  // needs its own exact-match picked from the shared allMatches pool using
+  // that original card's set + collectorNumber.
   const results: SearchResult[] = new Array(cards.length)
 
   for (let i = 0; i < uniqueCardsArray.length; i++) {
@@ -258,10 +264,62 @@ async function parallelSearchCards(supabase: SupabaseClient, cards: DeckCard[]):
     for (const idx of indices) {
       const originalCard = cards[idx]
       if (!originalCard) continue
-      // Clone result for each original card position
-      results[idx] = {
-        ...result,
-        requestedCard: { ...originalCard, typeLine: result.requestedCard.typeLine }
+
+      // If this original card has the same set+collector as the one that
+      // was searched, reuse the result directly (common single-entry case).
+      const sameVariant =
+        (!originalCard.set || originalCard.set?.toLowerCase() === card.set?.toLowerCase()) &&
+        (!originalCard.collectorNumber || originalCard.collectorNumber === card.collectorNumber)
+
+      if (sameVariant) {
+        results[idx] = {
+          ...result,
+          requestedCard: { ...originalCard, typeLine: result.requestedCard.typeLine }
+        }
+      } else {
+        // Different set/collector — re-pick exactMatch from the shared
+        // alternatives pool (which includes all variants of this card name).
+        const allOptions = [
+          ...(result.exactMatch ? [result.exactMatch] : []),
+          ...result.alternatives
+        ]
+        const sorted = sortMatches(allOptions, originalCard.foil)
+
+        let exactMatch: CardMatch | null = null
+
+        // Try set + collector number
+        if (originalCard.set && originalCard.collectorNumber) {
+          exactMatch =
+            sorted.find(
+              (m) =>
+                m.set_code?.toLowerCase() === originalCard.set?.toLowerCase() &&
+                m.collector_number === originalCard.collectorNumber
+            ) ?? null
+        }
+
+        // Fallback: match by set only
+        if (!exactMatch && originalCard.set) {
+          exactMatch =
+            sorted.find((m) => m.set_code?.toLowerCase() === originalCard.set?.toLowerCase()) ?? null
+        }
+
+        // Fallback: first available
+        if (!exactMatch && sorted.length > 0) {
+          exactMatch = sorted[0] ?? null
+        }
+
+        const alternatives = sorted.filter((m) => m.id !== exactMatch?.id).slice(0, 50)
+
+        results[idx] = {
+          requestedCard: {
+            ...originalCard,
+            typeLine: result.requestedCard.typeLine
+          },
+          exactMatch,
+          alternatives,
+          selected: null,
+          ...(result.isMisprinted ? { isMisprinted: true } : {})
+        }
       }
     }
   }
