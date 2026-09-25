@@ -403,7 +403,7 @@ export class CartService {
       const updatePromises = itemsToUpdate.map((update) =>
         this.supabase
           .from('cart_items')
-          .update({ quantity: update.quantity, updated_at: new Date().toISOString() })
+          .update({ quantity: update.quantity })
           .eq('id', update.id)
       )
 
@@ -705,7 +705,7 @@ export class CartService {
           itemsToUpdate.map((u) =>
             this.supabase
               .from('cart_items')
-              .update({ quantity: u.quantity, updated_at: new Date().toISOString() })
+              .update({ quantity: u.quantity })
               .eq('id', u.id)
           )
         )
@@ -1140,7 +1140,7 @@ export class CartService {
           itemsToUpdate.map((u) =>
             this.supabase
               .from('cart_items')
-              .update({ quantity: u.quantity, updated_at: new Date().toISOString() })
+              .update({ quantity: u.quantity })
               .eq('id', u.id)
           )
         )
