@@ -98,7 +98,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       
       // Generate order number
       const timestamp36 = Date.now().toString(36).toUpperCase()
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase()
+      const random = crypto.randomUUID().substring(0, 8).toUpperCase()
       const orderNumber = `ORD-${timestamp36}-${random}`
       
       // Insert order

@@ -7,10 +7,25 @@ import { logger } from '$lib/server/logger'
 
 // POST /api/cart/validate - Validate cart and get detailed changes report
 export const POST: RequestHandler = async ({ locals, cookies }) => {
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user && guestId === undefined) {
+    return json({
+      valid: true,
+      cart_exists: false,
+      validation: null
+    })
+  }
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
   // Use admin client for guests to bypass RLS (guest carts don't have user_id)
   const supabase = locals.user ? locals.supabase : createAdminClient()
   const cartService = new CartService(supabase)
-  const guestId = cookies.get('guest_cart_id')
 
   try {
     let cart

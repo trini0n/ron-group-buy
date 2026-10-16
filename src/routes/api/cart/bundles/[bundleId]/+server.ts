@@ -10,11 +10,10 @@ const UpdateQuantitySchema = z.object({
   quantity: z.number().int().min(0).max(99)
 })
 
-async function resolveCart(locals: App.Locals, cookies: { get: (k: string) => string | undefined }, cartService: CartService) {
+async function resolveCart(locals: App.Locals, guestId: string | undefined, cartService: CartService) {
   if (locals.user) {
     return cartService.getUserCart(locals.user.id)
   }
-  const guestId = cookies.get('guest_cart_id')
   if (guestId) {
     return cartService.getGuestCart(guestId)
   }
@@ -23,17 +22,25 @@ async function resolveCart(locals: App.Locals, cookies: { get: (k: string) => st
 
 // PATCH /api/cart/bundles/[bundleId] — update quantity
 export const PATCH: RequestHandler = async ({ request, locals, cookies, params }) => {
-  const supabase = locals.user ? locals.supabase : createAdminClient()
-  const cartService = new CartService(supabase)
   const bundleId = params.bundleId
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
 
   const parseResult = UpdateQuantitySchema.safeParse(await request.json())
   if (!parseResult.success) {
     return json({ error: 'Invalid request body' }, { status: 400 })
   }
 
+  const supabase = locals.user ? locals.supabase : createAdminClient()
+  const cartService = new CartService(supabase)
+
   try {
-    const cart = await resolveCart(locals, cookies, cartService)
+    const cart = await resolveCart(locals, guestId, cartService)
     if (!cart) throw error(404, 'Cart not found')
 
     const result = await cartService.updateBundleQuantity(cart.id, bundleId, parseResult.data.quantity)
@@ -49,12 +56,20 @@ export const PATCH: RequestHandler = async ({ request, locals, cookies, params }
 
 // DELETE /api/cart/bundles/[bundleId] — remove bundle
 export const DELETE: RequestHandler = async ({ locals, cookies, params }) => {
+  const bundleId = params.bundleId
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
   const supabase = locals.user ? locals.supabase : createAdminClient()
   const cartService = new CartService(supabase)
-  const bundleId = params.bundleId
 
   try {
-    const cart = await resolveCart(locals, cookies, cartService)
+    const cart = await resolveCart(locals, guestId, cartService)
     if (!cart) throw error(404, 'Cart not found')
 
     const result = await cartService.removeBundleItem(cart.id, bundleId)

@@ -35,9 +35,17 @@ export interface CartBundle {
   set: { set_code: string; set_name: string; price: number | null }
 }
 
+/**
+ * SECURITY: Guest operations use the admin (service-role) client to bypass RLS.
+ * All guest queries MUST be scoped by guest_token. Never omit this filter.
+ */
 export class CartService {
   private _prices: CardPrices | null = null
 
+  /**
+   * SECURITY: Guest operations use the admin (service-role) client to bypass RLS.
+   * All guest queries MUST be scoped by guest_token. Never omit this filter.
+   */
   constructor(private supabase: SupabaseClient) {}
 
   /** Lazily fetches card type prices (cached per service instance) */
@@ -69,9 +77,16 @@ export class CartService {
   }
 
   /**
-   * Get or create a cart for a user or guest
+   * Get or create a cart for a user or guest.
+   * SECURITY: Guest operations MUST be scoped by guest_token (guest_id).
    */
   async getOrCreateCart(userId?: string, guestId?: string): Promise<Cart> {
+    if (guestId !== undefined && (typeof guestId !== 'string' || guestId.trim() === '')) {
+      throw new Error('Invalid guest token')
+    }
+    if (userId !== undefined && (typeof userId !== 'string' || userId.trim() === '')) {
+      throw new Error('Invalid user ID')
+    }
     if (!userId && !guestId) {
       throw new Error('Either userId or guestId must be provided')
     }
@@ -113,6 +128,10 @@ export class CartService {
    * Get cart with items and full card data
    */
   async getCartWithItems(cartId: string): Promise<Cart & { items: (CartItem & { card: Card })[]; bundles: CartBundle[] }> {
+    if (!cartId || typeof cartId !== 'string' || cartId.trim() === '') {
+      throw new Error('Invalid cart ID')
+    }
+
     const { data: cart, error: cartError } = await this.supabase
       .from('carts')
       .select(
@@ -146,6 +165,10 @@ export class CartService {
    * Get cart by user ID with items
    */
   async getUserCart(userId: string): Promise<(Cart & { items: (CartItem & { card: Card })[]; bundles: CartBundle[] }) | null> {
+    if (!userId || typeof userId !== 'string' || userId.trim() === '') {
+      throw new Error('Invalid user ID')
+    }
+
     const { data: cart } = await this.supabase.from('carts').select('id').eq('user_id', userId).maybeSingle()
 
     if (!cart) return null
@@ -154,9 +177,14 @@ export class CartService {
   }
 
   /**
-   * Get cart by guest ID with items
+   * Get cart by guest ID with items.
+   * SECURITY: Scoped by guest_token (guest_id). Never omit this filter.
    */
   async getGuestCart(guestId: string): Promise<(Cart & { items: (CartItem & { card: Card })[]; bundles: CartBundle[] }) | null> {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw new Error('Invalid guest token')
+    }
+
     const { data: cart } = await this.supabase
       .from('carts')
       .select('id')
@@ -229,6 +257,7 @@ export class CartService {
         .from('cart_items')
         .update({ quantity: existingItem.quantity + quantity })
         .eq('id', existingItem.id)
+        .eq('cart_id', cartId)
 
       if (updateError) {
         return { success: false, cart: null, error: updateError.message }
@@ -405,6 +434,7 @@ export class CartService {
           .from('cart_items')
           .update({ quantity: update.quantity })
           .eq('id', update.id)
+          .eq('cart_id', cartId)
       )
 
       const results = await Promise.all(updatePromises)
@@ -568,6 +598,10 @@ export class CartService {
    * Check if merge should require user confirmation
    */
   async shouldPromptMerge(guestId: string, userId: string): Promise<boolean> {
+    if (!userId || typeof userId !== 'string' || userId.trim() === '') {
+      throw new Error('Invalid user ID')
+    }
+
     const guestCart = await this.getGuestCart(guestId)
 
     if (!guestCart || guestCart.items.length === 0) {
@@ -592,6 +626,10 @@ export class CartService {
    * Merge guest cart into user cart
    */
   async mergeGuestCart(guestId: string, userId: string, options: CartMergeOptions = {}): Promise<MergeReport> {
+    if (!userId || typeof userId !== 'string' || userId.trim() === '') {
+      throw new Error('Invalid user ID')
+    }
+
     const guestCart = await this.getGuestCart(guestId)
 
     if (!guestCart || guestCart.items.length === 0) {
@@ -707,6 +745,7 @@ export class CartService {
               .from('cart_items')
               .update({ quantity: u.quantity })
               .eq('id', u.id)
+              .eq('cart_id', userCart.id)
           )
         )
       }
@@ -766,6 +805,13 @@ export class CartService {
    * Convert guest cart to user cart on login (when no existing user cart)
    */
   async claimGuestCart(guestId: string, userId: string): Promise<Cart | null> {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw new Error('Invalid guest token')
+    }
+    if (!userId || typeof userId !== 'string' || userId.trim() === '') {
+      throw new Error('Invalid user ID')
+    }
+
     const { data: guestCart } = await this.supabase
       .from('carts')
       .select('id')
@@ -1238,6 +1284,7 @@ export class CartService {
         .from('cart_bundles')
         .update({ quantity: existing.quantity + quantity })
         .eq('id', existing.id)
+        .eq('cart_id', cartId)
 
       if (updateError) return { success: false, bundles: [], error: updateError.message }
     } else {

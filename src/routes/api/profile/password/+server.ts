@@ -3,9 +3,18 @@ import type { RequestHandler } from './$types'
 import { checkEmailConflict } from '$lib/auth/conflicts'
 import { AUTH_ERROR_CODES, createAuthError, AUTH_ERROR_HTTP_STATUS } from '$lib/auth/errors'
 import { logger } from '$lib/server/logger'
+import { createRateLimiter, getClientIp } from '$lib/server/rate-limiter'
+
+const checkRateLimit = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 })
 
 // Add password to account
 export const POST: RequestHandler = async ({ request, locals }) => {
+  const ip = getClientIp(request)
+  const { limited } = checkRateLimit(ip)
+  if (limited) {
+    throw error(429, 'Too many requests')
+  }
+
   if (!locals.user) {
     throw error(401, 'Unauthorized')
   }
@@ -62,6 +71,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 // Change existing password
 export const PATCH: RequestHandler = async ({ request, locals }) => {
+  const ip = getClientIp(request)
+  const { limited } = checkRateLimit(ip)
+  if (limited) {
+    throw error(429, 'Too many requests')
+  }
+
   if (!locals.user) {
     throw error(401, 'Unauthorized')
   }

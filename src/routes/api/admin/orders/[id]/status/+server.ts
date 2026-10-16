@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types'
 import { json, error } from '@sveltejs/kit'
-import { createAdminClient, isAdmin, ORDER_STATUS_CONFIG, type OrderStatus } from '$lib/server/admin'
+import { requireAdminWithClient, ORDER_STATUS_CONFIG, getNextStatuses, type OrderStatus } from '$lib/server/admin'
 import { createNotificationService } from '$lib/server/notifications'
 import type { TemplateVariables } from '$lib/server/notifications'
 import { logger } from '$lib/server/logger'
@@ -15,25 +15,8 @@ const UpdateOrderStatusSchema = z.object({
 // Base URL for order links (full URL for Discord)
 const getOrderUrl = (orderId: string) => `${PUBLIC_APP_URL}/orders/${orderId}`
 
-// Helper to verify admin access
-async function verifyAdmin(locals: App.Locals) {
-  const user = locals.user
-  if (!user) {
-    throw error(401, 'Not authenticated')
-  }
-
-  const adminClient = createAdminClient()
-  const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', user.id).single()
-
-  if (!(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Not authorized')
-  }
-
-  return { user, adminClient }
-}
-
 export const POST: RequestHandler = async ({ params, request, locals }) => {
-  const { user, adminClient } = await verifyAdmin(locals)
+  const { user, adminClient } = await requireAdminWithClient(locals)
 
   const parseResult = UpdateOrderStatusSchema.safeParse(await request.json())
   if (!parseResult.success) {
@@ -59,6 +42,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
   const oldStatus = order.status as OrderStatus
   const newStatus = status as OrderStatus
+
+  // Validate the status transition is allowed
+  const allowedTransitions = getNextStatuses(oldStatus)
+  if (!allowedTransitions.includes(newStatus)) {
+    throw error(400, `Cannot transition from '${oldStatus}' to '${newStatus}'`)
+  }
 
   // Update status
   const { error: updateError } = await adminClient

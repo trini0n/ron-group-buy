@@ -10,20 +10,8 @@
  */
 import { json, error } from '@sveltejs/kit'
 import type { RequestEvent } from '@sveltejs/kit'
-import { isAdmin } from '$lib/server/admin'
+import { requireAdmin } from '$lib/server/admin'
 import { logger } from '$lib/server/logger'
-
-async function requireAdmin(locals: RequestEvent['locals']) {
-  const { data: userData } = await locals.supabase
-    .from('users')
-    .select('discord_id')
-    .eq('id', locals.user?.id ?? '')
-    .single()
-
-  if (!locals.user || !(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Forbidden')
-  }
-}
 
 export async function GET({ locals }: RequestEvent) {
   await requireAdmin(locals)

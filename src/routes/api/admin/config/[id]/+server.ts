@@ -17,7 +17,21 @@ export const PATCH: RequestHandler = async ({ request, params, locals }) => {
     throw error(403, 'Forbidden')
   }
 
-  const updates = await request.json()
+  const body = await request.json()
+  const updates: Record<string, unknown> = {}
+  const allowedFields = [
+    'name',
+    'opens_at',
+    'closes_at',
+    'is_active',
+    'description',
+    'settings',
+    'markup_percent',
+    'free_card_threshold'
+  ] as const
+  for (const field of allowedFields) {
+    if (field in body) updates[field] = body[field]
+  }
 
   // If activating this config, deactivate all others first
   if (updates.is_active === true) {

@@ -13,9 +13,20 @@ const AddBundleSchema = z.object({
 
 // GET /api/cart/bundles — list bundles for current cart
 export const GET: RequestHandler = async ({ locals, cookies }) => {
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user && guestId === undefined) {
+    return json({ bundles: [] })
+  }
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
   const supabase = locals.user ? locals.supabase : createAdminClient()
   const cartService = new CartService(supabase)
-  const guestId = cookies.get('guest_cart_id')
 
   try {
     let cart
@@ -35,31 +46,44 @@ export const GET: RequestHandler = async ({ locals, cookies }) => {
 
 // POST /api/cart/bundles — add a set bundle to cart
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
-  const supabase = locals.user ? locals.supabase : createAdminClient()
-  const cartService = new CartService(supabase)
-
   const parseResult = AddBundleSchema.safeParse(await request.json())
   if (!parseResult.success) {
     return json({ error: 'Invalid request body', issues: parseResult.error.issues }, { status: 400 })
   }
   const { set_code, quantity } = parseResult.data
 
+  let guestId: string | undefined
+  if (!locals.user) {
+    guestId = cookies.get('guest_cart_id')
+
+    if (guestId !== undefined && (typeof guestId !== 'string' || guestId.trim() === '')) {
+      throw error(400, 'Invalid guest token')
+    }
+
+    if (!guestId) {
+      guestId = crypto.randomUUID()
+      cookies.set('guest_cart_id', guestId, {
+        path: '/',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'lax',
+        maxAge: 60 * 60 * 24 * 90 // 90 days
+      })
+    }
+
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
+  const supabase = locals.user ? locals.supabase : createAdminClient()
+  const cartService = new CartService(supabase)
+
   try {
     let cart
     if (locals.user) {
       cart = await cartService.getOrCreateCart(locals.user.id)
     } else {
-      let guestId = cookies.get('guest_cart_id')
-      if (!guestId) {
-        guestId = crypto.randomUUID()
-        cookies.set('guest_cart_id', guestId, {
-          path: '/',
-          httpOnly: true,
-          secure: true,
-          sameSite: 'lax',
-          maxAge: 60 * 60 * 24 * 90 // 90 days
-        })
-      }
       cart = await cartService.getOrCreateCart(undefined, guestId)
     }
 

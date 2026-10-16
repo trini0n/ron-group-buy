@@ -4,27 +4,10 @@
  */
 
 import { json, error, type RequestEvent } from '@sveltejs/kit'
-import { createAdminClient, isAdmin } from '$lib/server/admin'
-
-// Helper to verify admin access
-async function verifyAdmin(locals: App.Locals) {
-  const user = locals.user
-  if (!user) {
-    throw error(401, 'Not authenticated')
-  }
-
-  const adminClient = createAdminClient()
-  const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', user.id).single()
-
-  if (!(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Not authorized')
-  }
-
-  return { user, adminClient }
-}
+import { requireAdminWithClient } from '$lib/server/admin'
 
 export const PATCH = async ({ params, request, locals }: RequestEvent) => {
-  const { adminClient } = await verifyAdmin(locals)
+  const { adminClient } = await requireAdminWithClient(locals)
 
   const templateId = params.id as string
   const body = await request.json()

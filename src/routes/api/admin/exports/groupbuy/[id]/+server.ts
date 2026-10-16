@@ -3,16 +3,7 @@ import { exportGroupBuyOrders } from '$lib/server/export-builder'
 import { error } from '@sveltejs/kit'
 import type { RequestEvent } from '@sveltejs/kit'
 import { logger } from '$lib/server/logger'
-
-/**
- * Slugify a string for use in filenames
- */
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
+import { slugify } from '$lib/utils'
 
 export async function GET({ params, locals }: RequestEvent) {
   // Require admin permission

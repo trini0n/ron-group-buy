@@ -14,24 +14,12 @@
  */
 import { error } from '@sveltejs/kit'
 import type { RequestEvent } from '@sveltejs/kit'
-import { isAdmin } from '$lib/server/admin'
+import { requireAdmin } from '$lib/server/admin'
 import { logger } from '$lib/server/logger'
 
 const SCRYFALL_BATCH_SIZE = 75
 const SCRYFALL_DELAY_MS = 120 // be polite to Scryfall
 const EUR_TO_USD = 1.08
-
-async function requireAdmin(locals: RequestEvent['locals']) {
-  const { data: userData } = await locals.supabase
-    .from('users')
-    .select('discord_id')
-    .eq('id', locals.user?.id ?? '')
-    .single()
-
-  if (!locals.user || !(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Forbidden')
-  }
-}
 
 /** Resolve finish-aware USD price from a Scryfall prices object */
 function resolvePrice(

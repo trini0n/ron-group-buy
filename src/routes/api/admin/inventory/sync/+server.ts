@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types'
 import { error } from '@sveltejs/kit'
 import { env } from '$env/dynamic/private'
-import { createAdminClient, isAdmin } from '$lib/server/admin'
+import { requireAdminWithClient } from '$lib/server/admin'
 import { parse } from 'csv-parse/sync'
 import { getCardTypeFromSerial } from '$lib/utils'
 import { logger } from '$lib/server/logger'
@@ -191,19 +191,10 @@ function cardFingerprint(card: Omit<CardRecord, 'serial' | 'is_in_stock'>): stri
     .join('|')
 }
 
-async function verifyAdmin(locals: App.Locals) {
-  const user = locals.user
-  if (!user) throw error(401, 'Not authenticated')
-  const adminClient = createAdminClient()
-  const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', user.id).single()
-  if (!(await isAdmin(userData?.discord_id))) throw error(403, 'Not authorized')
-  return { user, adminClient }
-}
-
 const TOTAL_STEPS = 7
 
 export const POST: RequestHandler = async ({ locals }) => {
-  const { adminClient } = await verifyAdmin(locals)
+  const { adminClient } = await requireAdminWithClient(locals)
 
   const stream = new ReadableStream({
     async start(controller) {

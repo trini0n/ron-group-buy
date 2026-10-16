@@ -5,7 +5,7 @@
 
 import type { RequestHandler } from './$types'
 import { json, error } from '@sveltejs/kit'
-import { createAdminClient, isAdmin } from '$lib/server/admin'
+import { requireAdminWithClient } from '$lib/server/admin'
 import { createNotificationService } from '$lib/server/notifications'
 import type { NotificationType, TemplateVariables } from '$lib/server/notifications'
 import { PUBLIC_APP_URL } from '$env/static/public'
@@ -19,25 +19,8 @@ const NotifyOrderSchema = z.object({
 // Base URL for order links (full URL for Discord)
 const getOrderUrl = (orderId: string) => `${PUBLIC_APP_URL}/orders/${orderId}`
 
-// Helper to verify admin access
-async function verifyAdmin(locals: App.Locals) {
-  const user = locals.user
-  if (!user) {
-    throw error(401, 'Not authenticated')
-  }
-
-  const adminClient = createAdminClient()
-  const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', user.id).single()
-
-  if (!(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Not authorized')
-  }
-
-  return { user, adminClient }
-}
-
 export const POST: RequestHandler = async ({ params, request, locals }) => {
-  const { adminClient } = await verifyAdmin(locals)
+  const { adminClient } = await requireAdminWithClient(locals)
 
   const parseResult = NotifyOrderSchema.safeParse(await request.json())
   if (!parseResult.success) {

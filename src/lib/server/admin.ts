@@ -109,3 +109,34 @@ export async function requireAdmin(locals: App.Locals): Promise<void> {
     throw error(403, 'Forbidden')
   }
 }
+
+/**
+ * Require admin access and return the admin client.
+ * Use this when the route needs the service-role client for subsequent queries.
+ * Throws 401 if not authenticated, 403 if not admin.
+ */
+export async function requireAdminWithClient(locals: App.Locals): Promise<{ user: NonNullable<App.Locals['user']>; adminClient: ReturnType<typeof createAdminClient> }> {
+  if (!locals.user) {
+    const { error } = await import('@sveltejs/kit')
+    throw error(401, 'Not authenticated')
+  }
+
+  // Emergency fallback: UUID-based access for non-Discord accounts
+  const emergencyUuids = (env.ADMIN_EMERGENCY_UUIDS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+
+  const adminClient = createAdminClient()
+
+  if (!emergencyUuids.includes(locals.user.id)) {
+    const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', locals.user.id).single()
+
+    if (!(await isAdmin(userData?.discord_id, adminClient))) {
+      const { error } = await import('@sveltejs/kit')
+      throw error(403, 'Not authorized')
+    }
+  }
+
+  return { user: locals.user, adminClient }
+}

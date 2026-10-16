@@ -19,6 +19,21 @@ export function formatPrice(price: number): string {
 export const NON_FOIL_SUBTYPES = ['Normal', 'Holo'] as const
 export type NonFoilSubtype = (typeof NON_FOIL_SUBTYPES)[number]
 
+/** Hardcoded fallback prices — matches the DB seed data.
+ *  Shared between server pricing and client display. */
+export const FALLBACK_PRICES: Record<string, number> = {
+  Normal: 1.25,
+  Holo: 1.25,
+  Foil: 1.5,
+  'Galaxy Foil': 1.5,
+  'Surge Foil': 1.5,
+  'Raised Foil': 3.0,
+  Serialized: 2.5,
+  'Normal Misprint': 0.7,
+  'Holo Misprint': 0.7,
+  'Foil Misprint': 0.7
+}
+
 /**
  * Calculate price based on card type.
  * Accepts an optional prices map (from the database); falls back to hardcoded defaults.
@@ -26,21 +41,8 @@ export type NonFoilSubtype = (typeof NON_FOIL_SUBTYPES)[number]
  */
 export function getCardPrice(cardType: string, prices?: Record<string, number>): number {
   if (prices && cardType in prices) return prices[cardType]!
-  // Hardcoded fallback — keep in sync with FALLBACK_PRICES in src/lib/server/pricing.ts
-  const DEFAULTS: Record<string, number> = {
-    Normal: 1.25,
-    Holo: 1.25,
-    Foil: 1.5,
-    'Galaxy Foil': 1.5,
-    'Surge Foil': 1.5,
-    'Raised Foil': 3.0,
-    Serialized: 2.5,
-    'Normal Misprint': 0.7,
-    'Holo Misprint': 0.7,
-    'Foil Misprint': 0.7
-  }
   // Fall back to Foil price for unknown foil subtypes (e.g. Fracture Foil, Silver Foil)
-  return DEFAULTS[cardType] ?? ((cardType ?? '').toLowerCase().includes('foil') ? (DEFAULTS['Foil'] ?? 1.5) : 1.25)
+  return FALLBACK_PRICES[cardType] ?? ((cardType ?? '').toLowerCase().includes('foil') ? (FALLBACK_PRICES['Foil'] ?? 1.5) : 1.25)
 }
 
 /**
@@ -130,7 +132,7 @@ export function getCardImages(
 
   // Fallback if no images
   if (images.length === 0) {
-    images.push({ url: '/images/card-placeholder.png', label: 'Placeholder' })
+    images.push({ url: '/images/card-placeholder.svg', label: 'Placeholder' })
   }
 
   return images
@@ -155,7 +157,7 @@ export function getCardImageUrl(
     return getScryfallImageUrl(scryfallId, size)
   }
   // Fallback placeholder
-  return '/images/card-placeholder.png'
+  return '/images/card-placeholder.svg'
 }
 
 /**

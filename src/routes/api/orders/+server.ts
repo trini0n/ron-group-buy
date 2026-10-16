@@ -8,6 +8,8 @@ import { z } from 'zod'
 import { CartService } from '$lib/server/cart-service'
 import { createAdminClient } from '$lib/server/admin'
 
+const FOIL_FINISHES = ['Foil', 'Galaxy Foil', 'Raised Foil', 'Surge Foil']
+
 const AddressSchema = z.object({
   name: z.string().min(1),
   line1: z.string().min(1),
@@ -60,7 +62,7 @@ const CreateOrderSchema = z.object({
 
 function generateOrderNumber(): string {
   const timestamp = Date.now().toString(36).toUpperCase()
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase()
+  const random = crypto.randomUUID().substring(0, 8).toUpperCase()
   return `ORD-${timestamp}-${random}`
 }
 
@@ -328,7 +330,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const serverCardTypeMap = new Map(cardRows?.map((r: { id: string; card_type: string }) => [r.id, r.card_type]) ?? [])
   // Map card_id -> effective finish used for price resolution.
   // Misprint cards use a separate price key (e.g. 'Normal Misprint', 'Foil Misprint') at $0.70.
-  const FOIL_FINISHES = ['Foil', 'Galaxy Foil', 'Raised Foil', 'Surge Foil']
   const serverFinishMap = new Map(
     cardRows?.map((r: { id: string; card_type: string; foil_type?: string | null; is_misprint?: boolean | null }) => {
       const finish = r.foil_type ?? r.card_type
@@ -502,13 +503,12 @@ async function mergeIntoExistingOrder(
     mergeCardRows?.map((r: { id: string; card_type: string }) => [r.id, r.card_type]) ?? []
   )
   // Effective finish map for pricing. Misprint cards use a separate price key at $0.70.
-  const mergeFoilFinishes = ['Foil', 'Galaxy Foil', 'Raised Foil', 'Surge Foil']
   const mergeFinishMap = new Map(
     mergeCardRows?.map(
       (r: { id: string; card_type: string; foil_type?: string | null; is_misprint?: boolean | null }) => {
         const finish = r.foil_type ?? r.card_type
         if (r.is_misprint) {
-          return [r.id, mergeFoilFinishes.includes(finish) ? 'Foil Misprint' : `${finish} Misprint`]
+          return [r.id, FOIL_FINISHES.includes(finish) ? 'Foil Misprint' : `${finish} Misprint`]
         }
         return [r.id, finish]
       }
@@ -561,7 +561,7 @@ async function mergeIntoExistingOrder(
         card_id: newItem.cardId,
         card_serial: newItem.serial,
         card_name: newItem.name,
-        card_type: newItem.cardType,
+        card_type: mergeCardTypeMap.get(newItem.cardId) ?? newItem.cardType,
         quantity: newItem.quantity,
         unit_price: getCardPrice(mergeFinishMap.get(newItem.cardId) ?? newItem.cardType, mergePrices),
         set_code: newItem.setCode ?? null,

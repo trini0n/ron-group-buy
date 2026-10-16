@@ -1,12 +1,21 @@
-import { redirect } from '@sveltejs/kit'
+import { redirect, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '$lib/server/database.types'
 import { createAdminClient } from '$lib/server/admin'
 import { checkProviderConflict, buildConflictRedirectUrl } from '$lib/auth/conflicts'
 import { logger } from '$lib/server/logger'
+import { createRateLimiter, getClientIp } from '$lib/server/rate-limiter'
 
-export const GET: RequestHandler = async ({ url, locals }) => {
+const checkRateLimit = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 })
+
+export const GET: RequestHandler = async ({ url, locals, request }) => {
+  const ip = getClientIp(request)
+  const { limited } = checkRateLimit(ip)
+  if (limited) {
+    throw error(429, 'Too many requests')
+  }
+
   const code = url.searchParams.get('code')
   const rawNext = url.searchParams.get('next') ?? '/'
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/'

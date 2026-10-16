@@ -7,11 +7,18 @@ import { logger } from '$lib/server/logger'
 
 // PATCH /api/cart/[itemId] - Update item quantity
 export const PATCH: RequestHandler = async ({ params, request, locals, cookies }) => {
+  const { itemId } = params
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
   // Use admin client for guests to bypass RLS (guest carts don't have user_id)
   const supabase = locals.user ? locals.supabase : createAdminClient()
   const cartService = new CartService(supabase)
-  const { itemId } = params
-  const guestId = cookies.get('guest_cart_id')
 
   const body = await request.json()
   const { quantity, expected_version } = body
@@ -68,11 +75,18 @@ export const PATCH: RequestHandler = async ({ params, request, locals, cookies }
 
 // DELETE /api/cart/[itemId] - Remove item from cart
 export const DELETE: RequestHandler = async ({ params, locals, cookies }) => {
+  const { itemId } = params
+  const guestId = cookies.get('guest_cart_id')
+
+  if (!locals.user) {
+    if (!guestId || typeof guestId !== 'string' || guestId.trim() === '') {
+      throw error(400, 'Invalid guest token')
+    }
+  }
+
   // Use admin client for guests to bypass RLS (guest carts don't have user_id)
   const supabase = locals.user ? locals.supabase : createAdminClient()
   const cartService = new CartService(supabase)
-  const { itemId } = params
-  const guestId = cookies.get('guest_cart_id')
 
   try {
     let cart

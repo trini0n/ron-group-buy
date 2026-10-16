@@ -219,7 +219,7 @@ describe('getCardImageUrl', () => {
 
   it('returns placeholder when no images available', () => {
     const url = getCardImageUrl(null, null)
-    expect(url).toBe('/images/card-placeholder.png')
+    expect(url).toBe('/images/card-placeholder.svg')
   })
 })
 

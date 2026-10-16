@@ -17,16 +17,21 @@ export const GET: RequestHandler = async ({ locals, cookies }) => {
     throw error(401, 'Authentication required')
   }
 
-  // Use admin client to access guest cart data (bypass RLS)
-  const cartService = new CartService(createAdminClient())
   const guestId = cookies.get('guest_cart_id')
 
-  if (!guestId) {
+  if (guestId === undefined) {
     return json({
       merge_needed: false,
       requires_confirmation: false
     })
   }
+
+  if (typeof guestId !== 'string' || guestId.trim() === '') {
+    throw error(400, 'Invalid guest token')
+  }
+
+  // Use admin client to access guest cart data (bypass RLS)
+  const cartService = new CartService(createAdminClient())
 
   try {
     const guestCart = await cartService.getGuestCart(guestId)
@@ -68,17 +73,22 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
     throw error(401, 'Authentication required')
   }
 
-  // Use admin client to access guest cart data (bypass RLS)
-  const cartService = new CartService(createAdminClient())
   const guestId = cookies.get('guest_cart_id')
 
-  if (!guestId) {
+  if (guestId === undefined) {
     return json({
       success: true,
       merged: false,
       message: 'No guest cart to merge'
     })
   }
+
+  if (typeof guestId !== 'string' || guestId.trim() === '') {
+    throw error(400, 'Invalid guest token')
+  }
+
+  // Use admin client to access guest cart data (bypass RLS)
+  const cartService = new CartService(createAdminClient())
 
   const raw = await request.json().catch(() => ({}))
   const parseResult = MergeCartSchema.safeParse(raw)

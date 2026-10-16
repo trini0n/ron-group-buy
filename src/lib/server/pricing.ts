@@ -8,22 +8,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '$lib/server/database.types'
 import { logger } from '$lib/server/logger'
 
-export type CardPrices = Record<string, number>
+import { FALLBACK_PRICES } from '$lib/utils'
 
-/** Hardcoded fallback prices — matches the DB seed data.
- *  Unknown foil subtypes (e.g. Fracture Foil) fall back to the Foil price via getCardPrice() in utils.ts */
-export const FALLBACK_PRICES: CardPrices = {
-  Normal: 1.25,
-  Holo: 1.25,
-  Foil: 1.5,
-  'Galaxy Foil': 1.5,
-  'Surge Foil': 1.5,
-  'Raised Foil': 3.0,
-  Serialized: 2.5,
-  'Normal Misprint': 0.7,
-  'Holo Misprint': 0.7,
-  'Foil Misprint': 0.7
-}
+export type CardPrices = Record<string, number>
+export { FALLBACK_PRICES }
 
 /**
  * Fetch current card type prices from the database.

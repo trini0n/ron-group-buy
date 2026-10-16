@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { createAdminClient, isAdmin } from '$lib/server/admin'
+import { requireAdminWithClient } from '$lib/server/admin'
 import { logger } from '$lib/server/logger'
 import { z } from 'zod'
 
@@ -9,26 +9,9 @@ const ResolveSyncAlertSchema = z.object({
   notes: z.string().optional()
 })
 
-// Helper to verify admin access
-async function verifyAdmin(locals: App.Locals) {
-  const user = locals.user
-  if (!user) {
-    throw error(401, 'Not authenticated')
-  }
-
-  const adminClient = createAdminClient()
-  const { data: userData } = await adminClient.from('users').select('discord_id').eq('id', user.id).single()
-
-  if (!(await isAdmin(userData?.discord_id))) {
-    throw error(403, 'Not authorized')
-  }
-
-  return { user, adminClient }
-}
-
 // GET - Fetch sync duplicate alerts
 export const GET: RequestHandler = async ({ locals, url }) => {
-  const { adminClient } = await verifyAdmin(locals)
+  const { adminClient } = await requireAdminWithClient(locals)
 
   const showResolved = url.searchParams.get('resolved') === 'true'
 
@@ -53,7 +36,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
 // POST - Mark alert as resolved
 export const POST: RequestHandler = async ({ locals, request }) => {
-  const { user, adminClient } = await verifyAdmin(locals)
+  const { user, adminClient } = await requireAdminWithClient(locals)
 
   const parseResult = ResolveSyncAlertSchema.safeParse(await request.json())
   if (!parseResult.success) {
