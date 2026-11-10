@@ -85,17 +85,17 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
       tracking_url: trackingUrl
     }
 
-    // Fire and forget
-    notificationService
-      .send({
+    // Await notification delivery so serverless execution does not freeze mid-request
+    try {
+      await notificationService.send({
         userId: currentOrder.user_id,
         orderId: currentOrder.id,
         type: 'tracking_added',
         variables
       })
-      .catch((err) => {
-        logger.error({ orderId: currentOrder.id, error: err }, 'Failed to send tracking notification')
-      })
+    } catch (err) {
+      logger.error({ orderId: currentOrder.id, error: err }, 'Failed to send tracking notification')
+    }
   }
 
   return json({ success: true })

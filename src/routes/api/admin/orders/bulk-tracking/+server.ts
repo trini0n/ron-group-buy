@@ -33,11 +33,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
   const adminClient = createAdminClient()
 
-  // Fetch all matching orders by order_number
+  // Fetch all matching orders by order_number (including assigned group buy name to avoid N+1 queries)
   const orderNumbers = entries.map((e) => e.order_number)
   const { data: orders, error: fetchError } = await adminClient
     .from('orders')
-    .select('id, order_number, status, shipping_type, tracking_number, user_id')
+    .select('id, order_number, status, shipping_type, tracking_number, user_id, group_buy_config(name)')
     .in('order_number', orderNumbers)
 
   if (fetchError) {
@@ -47,8 +47,17 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
   const orderMap = new Map(orders?.map((o) => [o.order_number, o]) ?? [])
 
-  const results: { order_number: string; success: boolean; error?: string; skipped?: boolean }[] = []
+  const results: {
+    order_number: string
+    success: boolean
+    error?: string
+    skipped?: boolean
+    notification_sent?: boolean
+    notification_error?: string
+  }[] = []
   const notificationService = createNotificationService(adminClient)
+  let notificationsSent = 0
+  let notificationsFailed = 0
 
   for (const entry of entries) {
     const order = orderMap.get(entry.order_number)
@@ -128,11 +137,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       await adminClient.from('order_status_history').insert(historyEntries)
     }
 
-    // Send tracking notification (fire and forget)
+    // Send tracking notification sequentially (awaited to prevent serverless freeze and Discord rate-limit bursts)
+    let notificationSent: boolean | undefined = undefined
+    let notificationError: string | undefined = undefined
+
     if (isAddingTracking) {
       const trackingUrl = `https://t.17track.net/en#nums=${trackingNumber}`
-      notificationService
-        .send({
+      try {
+        const sendResult = await notificationService.send({
           userId: order.user_id,
           orderId: order.id,
           type: 'tracking_added',
@@ -141,20 +153,45 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             order_url: `${PUBLIC_APP_URL}/orders/${order.id}`,
             tracking_number: trackingNumber,
             tracking_carrier: trackingCarrier ?? undefined,
-            tracking_url: trackingUrl
+            tracking_url: trackingUrl,
+            group_buy_name: order.group_buy_config?.name || undefined
           }
         })
-        .catch((err) => {
-          logger.error({ orderId: order.id, error: err }, 'Failed to send tracking notification')
-        })
+
+        notificationSent = sendResult.success
+        if (sendResult.success) {
+          notificationsSent++
+        } else {
+          notificationsFailed++
+          notificationError = sendResult.error
+        }
+      } catch (err) {
+        notificationsFailed++
+        notificationSent = false
+        notificationError = err instanceof Error ? err.message : 'Failed to send tracking notification'
+        logger.error({ orderId: order.id, error: err }, 'Failed to send tracking notification')
+      }
     }
 
-    results.push({ order_number: entry.order_number, success: true })
+    results.push({
+      order_number: entry.order_number,
+      success: true,
+      ...(notificationSent !== undefined ? { notification_sent: notificationSent } : {}),
+      ...(notificationError ? { notification_error: notificationError } : {})
+    })
   }
 
   const updated = results.filter((r) => r.success && !r.skipped).length
   const skipped = results.filter((r) => r.skipped).length
   const failed = results.filter((r) => !r.success).length
 
-  return json({ success: true, updated, skipped, failed, results })
+  return json({
+    success: true,
+    updated,
+    skipped,
+    failed,
+    notificationsSent,
+    notificationsFailed,
+    results
+  })
 }

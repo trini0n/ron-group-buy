@@ -12,7 +12,7 @@ import type {
   SendResult
 } from './types'
 import { sendDiscordDM, isDiscordConfigured } from './discord'
-import { renderNotification } from './templates'
+import { getTemplate, interpolateTemplate } from './templates'
 import { logger } from '$lib/server/logger'
 
 /**
@@ -35,6 +35,10 @@ const TYPE_TO_PREFERENCE: Record<NotificationType, keyof NotificationPreferences
 }
 
 export class NotificationService {
+  private groupBuyNameById = new Map<string, string>()
+  private activeGroupBuyName: string | null = null
+  private templateCache = new Map<string, string>()
+
   constructor(private supabase: SupabaseClient) {}
 
   /**
@@ -130,12 +134,18 @@ export class NotificationService {
   /**
    * Gets the group buy name assigned to a specific order.
    * Falls back to the currently active group buy if the order has no assigned group buy.
+   * Uses instance-level caching to avoid redundant DB queries during bulk notification sends.
    */
   private async getOrderGroupBuyName(orderId: string): Promise<string> {
     // First, try to get the group buy assigned to this order
     const { data: order } = await this.supabase.from('orders').select('group_buy_id').eq('id', orderId).single()
 
     if (order?.group_buy_id) {
+      const cachedName = this.groupBuyNameById.get(order.group_buy_id)
+      if (cachedName) {
+        return cachedName
+      }
+
       const { data: groupBuy } = await this.supabase
         .from('group_buy_config')
         .select('name')
@@ -143,7 +153,14 @@ export class NotificationService {
         .single()
 
       const formatted = this.formatGroupBuyName(groupBuy?.name)
-      if (formatted) return formatted
+      if (formatted) {
+        this.groupBuyNameById.set(order.group_buy_id, formatted)
+        return formatted
+      }
+    }
+
+    if (this.activeGroupBuyName) {
+      return this.activeGroupBuyName
     }
 
     // Fall back to the currently active group buy
@@ -158,7 +175,10 @@ export class NotificationService {
     }
 
     const formatted = this.formatGroupBuyName(active?.name)
-    if (formatted) return formatted
+    if (formatted) {
+      this.activeGroupBuyName = formatted
+      return formatted
+    }
 
     // Last-resort fallback using current month/year
     const now = new Date()
@@ -170,6 +190,21 @@ export class NotificationService {
   }
 
   /**
+   * Gets a cached template string for the current service instance
+   */
+  private async getCachedTemplate(type: NotificationType, channel: 'discord' | 'email'): Promise<string> {
+    const cacheKey = `${type}:${channel}`
+    const cached = this.templateCache.get(cacheKey)
+    if (cached) {
+      return cached
+    }
+
+    const template = await getTemplate(this.supabase, type, channel)
+    this.templateCache.set(cacheKey, template)
+    return template
+  }
+
+  /**
    * Sends a notification to a user
    * Checks preferences and delivers via appropriate channels
    */
@@ -178,14 +213,15 @@ export class NotificationService {
 
     logger.info({ userId, type, orderId: payload.orderId }, 'Processing notification')
 
-    // Get user data
-    const user = await this.getUser(userId)
+    // Fetch user data and Discord preference concurrently
+    const [user, shouldDiscord] = await Promise.all([
+      this.getUser(userId),
+      this.shouldSendDiscord(userId, type)
+    ])
+
     if (!user) {
       return { success: false, error: 'User not found' }
     }
-
-    // Check if Discord notification should be sent
-    const shouldDiscord = await this.shouldSendDiscord(userId, type)
 
     if (!shouldDiscord) {
       logger.info({ userId, type }, 'Notification disabled by user preferences')
@@ -197,15 +233,17 @@ export class NotificationService {
       return { success: false, error: 'User has no Discord account linked' }
     }
 
-    // Get group buy name from the order's assigned group buy (falls back to active)
-    const groupBuyName = await this.getOrderGroupBuyName(payload.orderId)
+    // Use provided group_buy_name if available, otherwise resolve from order/active group buy
+    const providedGroupBuyName = this.formatGroupBuyName(variables.group_buy_name)
+    const groupBuyName = providedGroupBuyName || (await this.getOrderGroupBuyName(payload.orderId))
     const enrichedVariables = {
       ...variables,
-      group_buy_name: variables.group_buy_name || groupBuyName
+      group_buy_name: groupBuyName
     }
 
-    // Render the notification message
-    const message = await renderNotification(this.supabase, type, 'discord', enrichedVariables)
+    // Render the notification message (using instance-cached template)
+    const template = await this.getCachedTemplate(type, 'discord')
+    const message = interpolateTemplate(template, enrichedVariables)
 
     // Record notification as pending
     const notificationId = await this.recordNotification(payload, 'discord', 'pending')

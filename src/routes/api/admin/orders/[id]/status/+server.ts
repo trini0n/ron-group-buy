@@ -79,7 +79,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
     // Don't fail the request, just log the error
   }
 
-  // Send notification for status change (async, don't block the response)
+  // Send notification for status change (awaited so serverless execution does not freeze mid-request)
   if (oldStatus !== newStatus) {
     const notificationService = createNotificationService(adminClient)
 
@@ -100,17 +100,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
           : undefined
     }
 
-    // Fire and forget - don't await to avoid blocking the response
-    notificationService
-      .send({
+    try {
+      await notificationService.send({
         userId: order.user_id,
         orderId: order.id,
         type: 'order_status_change',
         variables
       })
-      .catch((err) => {
-        logger.error({ orderId: order.id, error: err }, 'Failed to send status change notification')
-      })
+    } catch (err) {
+      logger.error({ orderId: order.id, error: err }, 'Failed to send status change notification')
+    }
   }
 
   return json({
