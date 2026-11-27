@@ -296,20 +296,6 @@
 
 <svelte:head>
   <title>Browse Cards — Ron's Group Buy</title>
-  <meta name="description" content="Browse and order proxy Magic: The Gathering cards for Ron's monthly group buy. Filter by set, color, type, and finish." />
-
-  <!-- Open Graph -->
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="Browse Cards — Ron's Group Buy" />
-  <meta property="og:description" content="Browse and order proxy Magic: The Gathering cards for Ron's monthly group buy. Filter by set, color, type, and finish." />
-  <meta property="og:image" content="/ron-gb.png" />
-  <meta property="og:site_name" content="Ron GB" />
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Browse Cards — Ron's Group Buy" />
-  <meta name="twitter:description" content="Browse and order proxy Magic: The Gathering cards for Ron's monthly group buy. Filter by set, color, type, and finish." />
-  <meta name="twitter:image" content="/ron-gb.png" />
 </svelte:head>
 
 <div class="container pt-6 pb-8">

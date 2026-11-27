@@ -334,7 +334,6 @@
 
 <svelte:head>
   <title>Most Popular Cards | Group Buy</title>
-  <meta name="description" content="The top ordered Magic: The Gathering proxy cards across all group buys, ranked by order history." />
 </svelte:head>
 
 <div class="container mx-auto px-4 py-8">

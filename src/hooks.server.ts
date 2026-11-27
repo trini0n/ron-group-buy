@@ -77,6 +77,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=(), payment=()'
   )
+  response.headers.set(
+    'X-Robots-Tag',
+    'noindex, nofollow, noarchive, nosnippet, noimageindex'
+  )
 
   return response
 }

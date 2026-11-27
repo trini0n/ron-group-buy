@@ -96,7 +96,6 @@
 
 <svelte:head>
   <title>Sets — Group Buy</title>
-  <meta name="description" content="Browse curated card sets available in the group buy. Each set is a hand-picked collection of cards." />
 </svelte:head>
 
 <div class="container py-8 max-w-6xl mx-auto px-4">

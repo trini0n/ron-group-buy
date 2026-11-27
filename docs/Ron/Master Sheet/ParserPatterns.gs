@@ -117,7 +117,7 @@ const COLLECTOR_PATTERNS = [
     name: 'Bracketed Variant + Set Code + Number',
     description: 'Matches "[Borderless] [CMM] #657", "[Extended Art] [MH3] #385", etc.',
     regex:
-      /\[((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\]\s*\[([A-Z0-9]{2,5})\]\s*#\s*(\d+(?:-\d+)*★?)/i,
+      /\[((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\]\s*\[([A-Z0-9]{2,5})\]\s*#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 11,
     extract: (match, codeSet) => {
       const variantText = match[1]
@@ -131,8 +131,8 @@ const COLLECTOR_PATTERNS = [
   },
   {
     name: 'Bracketed Set Code + Number',
-    description: 'Matches "[FUT] #80", "[ONS] #133", "[M11] #103", etc.',
-    regex: /\[([A-Z0-9]{2,5})\]\s*#\s*(\d+(?:-\d+)*★?)/i,
+    description: 'Matches "[FUT] #80", "[PUMA] #U40", "[SLD] #1012a", etc.',
+    regex: /\[([A-Z0-9]{2,5})\]\s*#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 10,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -160,7 +160,7 @@ const COLLECTOR_PATTERNS = [
     name: 'Parenthetical Set Code with Variant and Number',
     description: 'Matches "(FIN) Borderless #385", "(EOE) Extended Art #325", etc.',
     regex:
-      /\(([A-Z0-9]{2,5})\)\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+#\s*(\d+(?:-\d+)*★?)/i,
+      /\(([A-Z0-9]{2,5})\)\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 9,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -190,7 +190,7 @@ const COLLECTOR_PATTERNS = [
   {
     name: 'Parenthetical Set Code with Number',
     description: 'Matches "(SLD) #1818", "(J25) #4", etc.',
-    regex: /\(([A-Z0-9]{2,5})\)\s+#\s*(\d+(?:-\d+)*★?)/i,
+    regex: /\(([A-Z0-9]{2,5})\)\s+#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 8,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -233,7 +233,7 @@ const COLLECTOR_PATTERNS = [
     description:
       'Matches "MH3 Borderless 356", "MKM borderless 327", "CLB Regular art 676", etc. - extracts set, variant, and number',
     regex:
-      /\s+([A-Z0-9]{2,4})\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+(\d+(?:-\d+)*★?)/i,
+      /\s+([A-Z0-9]{2,4})\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 7,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -249,7 +249,7 @@ const COLLECTOR_PATTERNS = [
     name: 'Set Code + Variant + Hash + Number',
     description: 'Matches "BRR retro #19", "NEO showcase #503", etc. - extracts set, number, and variant text',
     regex:
-      /\s+([A-Z0-9]{2,4})\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+#\s*(\d+(?:-\d+)*★?)/i,
+      /\s+([A-Z0-9]{2,4})\s+((?:retro(?:\s*frame)?|showcase|borderless|extend(?:ed)?(?:\s*art)?|full\s*art|etched|regular(?:\s*art)?|holo)(?:\s*foil)?)\s+#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 6,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -279,7 +279,7 @@ const COLLECTOR_PATTERNS = [
   {
     name: 'Set Code + Hash + Number',
     description: 'Matches "BRR #2", "SLD #589", etc.',
-    regex: /\s+([A-Z0-9]{2,4})\s+#\s*(\d+(?:-\d+)*★?)/i,
+    regex: /\s+([A-Z0-9]{2,4})\s+#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 5,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -293,7 +293,7 @@ const COLLECTOR_PATTERNS = [
   {
     name: 'Hash + Set Code',
     description: 'Matches "#503 NEO", "#123 MH2", etc.',
-    regex: /#\s*(\d+(?:-\d+)*★?)\s+([A-Z0-9]{2,4})\b/i,
+    regex: /#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)\s+([A-Z0-9]{2,4})\b/i,
     priority: 5,
     extract: (match, codeSet) => {
       const num = match[1]
@@ -306,8 +306,8 @@ const COLLECTOR_PATTERNS = [
   },
   {
     name: 'Hash Only',
-    description: 'Matches "#334", "#503", etc.',
-    regex: /#\s*(\d+(?:-\d+)*★?)/i,
+    description: 'Matches "#334", "#U40", "#1012a", etc.',
+    regex: /#\s*([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 4,
     extract: (match) => {
       return { setCode: null, collectorNum: match[1] }
@@ -316,7 +316,7 @@ const COLLECTOR_PATTERNS = [
   {
     name: 'Set Code + Number',
     description: 'Matches "NEO 503", "MH2 123", etc.',
-    regex: /\b([A-Z0-9]{2,4})\s+(\d+(?:-\d+)*★?)/i,
+    regex: /\b([A-Z0-9]{2,4})\s+([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)/i,
     priority: 3,
     extract: (match, codeSet) => {
       const code = match[1].toUpperCase()
@@ -343,7 +343,7 @@ const COLLECTOR_PATTERNS = [
   {
     name: 'Number Only',
     description: 'Matches standalone "308", "123", etc. as complete word at end',
-    regex: /\s+(\d+(?:-\d+)*★?)$/i,
+    regex: /\s+([A-Za-z]?\d+[A-Za-z]?(?:-\d+)*★?)$/i,
     priority: 1,
     extract: (match) => {
       return { setCode: null, collectorNum: match[1] }

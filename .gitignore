@@ -45,3 +45,6 @@ supabase/.temp
 # Type generation
 src/lib/server/database.types.ts
 coverage/
+
+# Local exports
+*-export.csv

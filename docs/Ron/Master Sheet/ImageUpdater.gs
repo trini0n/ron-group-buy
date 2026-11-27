@@ -179,7 +179,6 @@ function processReprintRows(ss, reprintsSheet, rowNumbers) {
 
   for (const rowNum of rowNumbers) {
     const rawValues = reprintsSheet.getRange(rowNum, 1, 1, REPRINT_CONFIG.HEADERS.length).getValues()[0]
-    const richTextValues = reprintsSheet.getRange(rowNum, 1, 1, 1).getRichTextValues()
 
     const cardText = (rawValues[REPRINT_CONFIG.COLS.CARD_NAME] || '').toString().trim()
     const finishRaw = (rawValues[REPRINT_CONFIG.COLS.FINISH] || '').toString().trim().toUpperCase()
@@ -196,19 +195,40 @@ function processReprintRows(ss, reprintsSheet, rowNumbers) {
       continue
     }
 
-    // Parse card text
-    const parsed = parseReprintCardText(cardText, codeSet)
+    // Check if parsed columns are already populated (from a prior parse run)
+    const existingSetCode = (rawValues[REPRINT_CONFIG.COLS.SET_CODE] || '').toString().trim()
+    const existingImageUrl = (rawValues[REPRINT_CONFIG.COLS.IMAGE_URL] || '').toString().trim()
 
-    // Extract hyperlink from rich text
-    let imageUrl = ''
-    if (richTextValues[0][0]) {
-      const linkUrl = richTextValues[0][0].getLinkUrl()
-      if (linkUrl) {
-        imageUrl = convertHyperlinkToDirectUrl(linkUrl)
+    let cleanName, setCode, collectorNum, language, imageUrl
+
+    if (existingSetCode && existingImageUrl) {
+      // Columns C–G already have data — read directly, skip re-parsing
+      cleanName = (rawValues[REPRINT_CONFIG.COLS.CLEAN_NAME] || '').toString().trim() || cardText
+      setCode = existingSetCode
+      collectorNum = (rawValues[REPRINT_CONFIG.COLS.COLLECTOR_NUM] || '').toString().trim()
+      language = (rawValues[REPRINT_CONFIG.COLS.LANGUAGE] || '').toString().trim() || 'en'
+      imageUrl = existingImageUrl
+    } else {
+      // Parsed columns are empty — parse from card text as before
+      const parsed = parseReprintCardText(cardText, codeSet)
+
+      // Extract hyperlink from rich text
+      const richTextValues = reprintsSheet.getRange(rowNum, 1, 1, 1).getRichTextValues()
+      imageUrl = ''
+      if (richTextValues[0][0]) {
+        const linkUrl = richTextValues[0][0].getLinkUrl()
+        if (linkUrl) {
+          imageUrl = convertHyperlinkToDirectUrl(linkUrl)
+        }
       }
+
+      cleanName = parsed.cleanName
+      setCode = parsed.setCode
+      collectorNum = parsed.collectorNum || ''
+      language = parsed.language || 'en'
     }
 
-    if (!parsed.setCode) {
+    if (!setCode) {
       parseErrors.push({ row: rowNum, error: `Could not parse set code from: "${cardText}"` })
       continue
     }
@@ -222,10 +242,10 @@ function processReprintRows(ss, reprintsSheet, rowNumbers) {
       row: rowNum,
       cardText: cardText,
       finish: finishRaw,
-      cleanName: parsed.cleanName,
-      setCode: parsed.setCode,
-      collectorNum: parsed.collectorNum || '',
-      language: parsed.language || 'en',
+      cleanName: cleanName,
+      setCode: setCode,
+      collectorNum: collectorNum,
+      language: language,
       imageUrl: imageUrl
     })
   }
@@ -469,15 +489,18 @@ function parseReprintCardText(cardText, codeSet) {
   let collectorNum = null
   let language = 'en'
 
-  // Extract bracketed language codes first (e.g., [JA], [EN], [DE])
-  // Must run before LANGUAGE_PATTERNS and COLLECTOR_PATTERNS to avoid
-  // confusing [JA] with a set code
-  const bracketedLangMatch = text.match(/\[([A-Za-z]{2,3})\]/)
-  if (bracketedLangMatch) {
+  // Extract bracketed language codes (e.g., [JA], [EN], [DE])
+  // BUT only if the bracketed code is NOT a valid set code. Codes like
+  // FRA, ITA, RUS exist in both LANGUAGE_MAP and as Scryfall set codes.
+  // When they appear in a set-code context (e.g., "[FRA] #302"), they
+  // must be treated as set codes, not languages.
+  for (const bracketedLangMatch of text.matchAll(/\[([A-Za-z]{2,3})\]/g)) {
     const code = bracketedLangMatch[1].toLowerCase()
-    if (LANGUAGE_MAP[code]) {
+    const codeUpper = bracketedLangMatch[1].toUpperCase()
+    if (LANGUAGE_MAP[code] && !(codeSet && codeSet.has(codeUpper))) {
       language = LANGUAGE_MAP[code]
       text = text.replace(bracketedLangMatch[0], '').trim()
+      break
     }
   }
 
